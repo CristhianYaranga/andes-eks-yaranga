@@ -1,0 +1,38 @@
+# Script idempotente: se puede ejecutar varias veces sin romper nada.
+# Crea la base 'andes', un login de aplicación con mínimo privilegio y la tabla.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mssql-init
+  namespace: andes-prod
+data:
+  init.sql: |
+    IF DB_ID(N'andes') IS NULL
+      CREATE DATABASE andes;
+    GO
+    IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'$(APP_USER)')
+      CREATE LOGIN [$(APP_USER)] WITH PASSWORD = N'$(APP_PASSWORD)', CHECK_POLICY = ON;
+    ELSE
+      ALTER LOGIN [$(APP_USER)] WITH PASSWORD = N'$(APP_PASSWORD)';
+    GO
+    USE andes;
+    GO
+    IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$(APP_USER)')
+      CREATE USER [$(APP_USER)] FOR LOGIN [$(APP_USER)];
+    ALTER ROLE db_datareader ADD MEMBER [$(APP_USER)];
+    ALTER ROLE db_datawriter ADD MEMBER [$(APP_USER)];
+    GO
+    IF OBJECT_ID(N'dbo.products', N'U') IS NULL
+    BEGIN
+      CREATE TABLE dbo.products (
+        id          INT IDENTITY(1,1) PRIMARY KEY,
+        name        NVARCHAR(120)  NOT NULL,
+        price       DECIMAL(10,2)  NOT NULL CONSTRAINT ck_products_price CHECK (price >= 0),
+        stock       INT            NOT NULL CONSTRAINT df_products_stock DEFAULT 0
+                                            CONSTRAINT ck_products_stock CHECK (stock >= 0),
+        created_at  DATETIME2(3)   NOT NULL CONSTRAINT df_products_created DEFAULT SYSUTCDATETIME()
+      );
+      CREATE INDEX ix_products_created_at ON dbo.products (created_at DESC);
+    END
+    GO
+    PRINT 'Inicialización de andes completada';

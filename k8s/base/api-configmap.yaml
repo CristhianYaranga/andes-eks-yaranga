@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config
+  namespace: andes-prod
+data:
+  DB_HOST: "mssql"           # Service headless del StatefulSet (o endpoint de RDS)
+  DB_PORT: "1433"
+  DB_NAME: "andes"
+  DB_ENCRYPT: "true"
+  DB_TRUST_CERT: "true"      # certificado autofirmado del contenedor de SQL Server
+  DB_POOL_MAX: "10"
+  PORT: "3000"

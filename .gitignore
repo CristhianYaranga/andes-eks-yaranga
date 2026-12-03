@@ -1,0 +1,25 @@
+# Terraform: NUNCA subir estado ni variables con datos propios
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+.terraform.lock.hcl.bak
+
+# Secretos
+.env
+*.pem
+*.key
+secret.yaml
+**/secret-*.yaml
+kubeconfig*
+
+# Node
+node_modules/
+npm-debug.log
+
+# SO / editores
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,6 @@
+# Copia este archivo como terraform.tfvars (está en .gitignore) y edítalo
+alumno             = "perez-juan"
+apellido           = "perez"
+kubernetes_version = "1.36" # confirma con: aws eks describe-cluster-versions --default-only
+node_instance_type = "c7i-flex.large"
+enable_rds         = false # true = bonificación RDS SQL Server Express

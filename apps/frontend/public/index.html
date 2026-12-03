@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Andes Market</title>
+  <style>
+    :root { --c: #b3261e; --bg: #faf7f2; --ink: #222; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+    header { background: var(--c); color: #fff; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    main { max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    input, button { padding: .6rem; font-size: 1rem; border: 1px solid #ccc; border-radius: 6px; }
+    button { background: var(--c); color: #fff; border: 0; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { padding: .6rem; border-bottom: 1px solid #eee; text-align: left; }
+    small { color: #ddd; }
+    #msg { min-height: 1.2rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Andes Market</h1>
+    <small id="meta">API: …</small>
+  </header>
+  <main>
+    <form id="f">
+      <input id="name" placeholder="Nombre del producto" required maxlength="120">
+      <input id="price" type="number" step="0.01" min="0" placeholder="Precio (S/)" required>
+      <input id="stock" type="number" step="1" min="0" placeholder="Stock" value="0">
+      <button type="submit">Agregar</button>
+    </form>
+    <p id="msg"></p>
+    <table>
+      <thead><tr><th>ID</th><th>Producto</th><th>Precio</th><th>Stock</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: andes-prod
+  labels:
+    app.kubernetes.io/part-of: andes-market
+    # El AWS LB Controller inyecta "readiness gates": un pod nuevo no se marca
+    # Ready hasta que el ALB lo registra como healthy -> rolling update sin cortes
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled

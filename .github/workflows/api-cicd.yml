@@ -1,0 +1,85 @@
+name: api CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - ".github/workflows/api-cicd.yml"
+  workflow_dispatch:
+
+# Learner Lab NO permite crear el proveedor OIDC ni roles IAM. Por eso se usan las
+# credenciales TEMPORALES de la sesión del lab (caducan en ~4 h), guardadas como
+# GitHub Secrets (nunca en el código). Actualízalas en cada sesión.
+# En una cuenta normal se usaría OIDC con role-to-assume (ver README).
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: andes-api
+  NAMESPACE: andes-prod
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  build-push-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versión de la imagen
+        id: meta
+        run: |
+          VERSION="$(node -p "require('./apps/api/package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Credenciales AWS (temporales del Learner Lab)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login en Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build y push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="$REGISTRY/$ECR_REPOSITORY"
+          docker build \
+            --build-arg APP_VERSION=${{ steps.meta.outputs.version }} \
+            -t "$IMAGE:${{ steps.meta.outputs.tag }}" \
+            -t "$IMAGE:v${{ steps.meta.outputs.version }}" \
+            apps/api
+          docker push "$IMAGE:${{ steps.meta.outputs.tag }}"
+          docker push "$IMAGE:v${{ steps.meta.outputs.version }}"
+          echo "IMAGE_URI=$IMAGE:${{ steps.meta.outputs.tag }}" >> "$GITHUB_ENV"
+
+      - uses: azure/setup-kubectl@v4
+
+      - name: Configurar kubeconfig
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "${{ vars.EKS_CLUSTER_NAME }}"
+
+      - name: Desplegar (rolling update)
+        run: |
+          kubectl -n "$NAMESPACE" set image deployment/api api="$IMAGE_URI"
+          kubectl -n "$NAMESPACE" annotate deployment/api \
+            kubernetes.io/change-cause="CI ${GITHUB_SHA::7}: $IMAGE_URI" --overwrite
+          if ! kubectl -n "$NAMESPACE" rollout status deployment/api --timeout=180s; then
+            echo "::error::El rollout falló, revirtiendo"
+            kubectl -n "$NAMESPACE" rollout undo deployment/api
+            exit 1
+          fi
+
+      - name: Resumen
+        run: |
+          kubectl -n "$NAMESPACE" get deploy api -o wide
+          kubectl -n "$NAMESPACE" rollout history deployment/api | tail -n 5

@@ -1,0 +1,61 @@
+# Job que espera a que SQL Server responda y ejecuta init.sql con sqlcmd.
+# Funciona igual contra el StatefulSet (usuario 'sa') o contra RDS (usuario maestro).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mssql-init
+  namespace: andes-prod
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 600   # se borra solo; al re-aplicar se vuelve a ejecutar (es idempotente)
+  template:
+    metadata:
+      labels: { app: mssql-init }
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: sqlcmd
+          image: mcr.microsoft.com/mssql/server:2022-latest   # misma imagen: ya está en caché y trae sqlcmd
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              SQLCMD=/opt/mssql-tools18/bin/sqlcmd
+              echo "Esperando a SQL Server en $DB_HOST..."
+              for i in $(seq 1 60); do
+                if $SQLCMD -C -S "$DB_HOST,$DB_PORT" -U "$ADMIN_USER" -P "$ADMIN_PASSWORD" -Q "SELECT 1" -b -l 5 >/dev/null 2>&1; then
+                  break
+                fi
+                echo "intento $i/60"; sleep 5
+              done
+              $SQLCMD -C -S "$DB_HOST,$DB_PORT" -U "$ADMIN_USER" -P "$ADMIN_PASSWORD" -b \
+                -v APP_USER="$APP_USER" APP_PASSWORD="$APP_PASSWORD" \
+                -i /init/init.sql
+          env:
+            - name: DB_HOST
+              valueFrom: { configMapKeyRef: { name: api-config, key: DB_HOST } }
+            - name: DB_PORT
+              valueFrom: { configMapKeyRef: { name: api-config, key: DB_PORT } }
+            - name: ADMIN_USER
+              valueFrom: { secretKeyRef: { name: db-credentials, key: MSSQL_ADMIN_USER } }
+            - name: ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: MSSQL_SA_PASSWORD } }
+            - name: APP_USER
+              valueFrom: { secretKeyRef: { name: db-credentials, key: DB_USER } }
+            - name: APP_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: DB_PASSWORD } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: 200m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: init, mountPath: /init, readOnly: true }
+      volumes:
+        - name: init
+          configMap: { name: mssql-init }

@@ -1,0 +1,91 @@
+# Service headless: DNS estable mssql-0.mssql.andes-prod.svc.cluster.local
+apiVersion: v1
+kind: Service
+metadata:
+  name: mssql
+  namespace: andes-prod
+  labels: { app: mssql }
+spec:
+  clusterIP: None
+  selector: { app: mssql }
+  ports:
+    - name: mssql
+      port: 1433
+      targetPort: mssql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mssql
+  namespace: andes-prod
+  labels: { app: mssql }
+spec:
+  serviceName: mssql
+  replicas: 1
+  selector:
+    matchLabels: { app: mssql }
+  # Si borras el StatefulSet o el pod, el PVC (y el EBS) se conservan -> no se pierden datos
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  template:
+    metadata:
+      labels: { app: mssql }
+    spec:
+      terminationGracePeriodSeconds: 60   # SQL Server hace checkpoint al apagarse
+      securityContext:
+        runAsUser: 10001                  # usuario 'mssql' de la imagen oficial (no root)
+        runAsGroup: 10001
+        fsGroup: 10001                    # permite escribir en el volumen EBS
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mssql
+          image: mcr.microsoft.com/mssql/server:2022-latest   # solo x86_64: OK con c7i-flex.large
+          ports:
+            - name: mssql
+              containerPort: 1433
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+            - name: MSSQL_PID
+              value: "Express"             # edición gratuita
+            - name: MSSQL_MEMORY_LIMIT_MB
+              value: "2048"                # SQL Server necesita 2 GB como mínimo
+            - name: MSSQL_SA_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: MSSQL_SA_PASSWORD }
+          resources:
+            requests: { cpu: 500m, memory: 2Gi }
+            limits:   { cpu: "1",  memory: 2560Mi }
+          # SQL Server tarda 30-90 s en arrancar: la startupProbe evita que la liveness lo mate antes
+          startupProbe:
+            tcpSocket: { port: mssql }
+            periodSeconds: 5
+            failureThreshold: 36           # hasta 3 minutos
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1" -b -l 5
+            periodSeconds: 10
+            timeoutSeconds: 8
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket: { port: mssql }
+            periodSeconds: 15
+            failureThreshold: 4
+          volumeMounts:
+            - name: data
+              mountPath: /var/opt/mssql
+  # Kubernetes crea el PVC "data-mssql-0" -> volumen EBS gp3 de 5 Gi (EBS CSI driver)
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp3
+        resources:
+          requests:
+            storage: 5Gi

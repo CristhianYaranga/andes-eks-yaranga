@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# kind: Docker Desktop necesita al menos 6 GB de RAM asignados (SQL Server pide 2 GB)
+resources:
+  - ../../base
+  - ../../db-sqlserver
+  - ../../db-init
+  - ../../ingress-local
+patches:
+  # kind usa la StorageClass "standard" en vez de gp3
+  - target: { kind: StatefulSet, name: mssql }
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: standard
+  - target: { kind: Deployment, name: api }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/lifecycle/preStop/exec/command
+        value: ["sleep", "2"]

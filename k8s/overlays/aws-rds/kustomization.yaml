@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# BONIFICACIÓN: sin StatefulSet, la BD es Amazon RDS for SQL Server Express.
+# El Secret db-credentials se arma desde AWS Secrets Manager con ./scripts/rds-secret.sh,
+# que además reemplaza RDS_ENDPOINT. El Job mssql-init crea la base, el login y la tabla en RDS.
+resources:
+  - ../../base
+  - ../../db-init
+  - ../../ingress-alb
+patches:
+  - target: { kind: ConfigMap, name: api-config }
+    patch: |-
+      - op: replace
+        path: /data/DB_HOST
+        value: RDS_ENDPOINT
+images:
+  - name: andes-api
+    newName: 211125546050.dkr.ecr.us-east-1.amazonaws.com/andes-api
+    newTag: v1.0.0
+  - name: andes-frontend
+    newName: 211125546050.dkr.ecr.us-east-1.amazonaws.com/andes-frontend
+    newTag: v1.0.0

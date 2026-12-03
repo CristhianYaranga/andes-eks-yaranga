@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - storageclass-gp3.yaml
+  - ../../base
+  - ../../db-sqlserver
+  - ../../db-init
+  - ../../ingress-alb
+# Reemplaza ACCOUNT_ID por tu ID de cuenta (no es un secreto): ./scripts/set-account.sh
+images:
+  - name: andes-api
+    newName: 211125546050.dkr.ecr.us-east-1.amazonaws.com/andes-api
+    newTag: v1.0.0
+  - name: andes-frontend
+    newName: 211125546050.dkr.ecr.us-east-1.amazonaws.com/andes-frontend
+    newTag: v1.0.0
