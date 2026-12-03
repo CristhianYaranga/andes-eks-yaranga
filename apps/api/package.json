@@ -1,6 +1,6 @@
 {
   "name": "andes-api",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "description": "API REST de productos de Andes Market (SQL Server)",
   "main": "src/server.js",
   "private": true,
